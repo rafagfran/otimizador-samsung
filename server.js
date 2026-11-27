@@ -197,15 +197,18 @@ async function aplicar(it) {
   } else if (tipo === 'acao') {
     if (alvo === 'compile') {
       log('info', 'Recompilando apps... isso demora. Não desconecte o cabo.');
-      log('cmd', 'cmd package compile -m speed-profile -a');
-      const r = await adb(['shell', 'cmd package compile -m speed-profile -a'], { stream: true, timeout: 3600000 });
-      const txt = r.out + '\n' + r.err;
-      const ok = (txt.match(/\] Success/g) || []).length;
-      const ausentes = (txt.match(/Unable to get package/g) || []).length;
-      const falhas = (txt.match(/\] Failure/g) || []).length;
-      const real = r.code !== 0 && !(ausentes && !falhas);
-      log(real ? 'erro' : 'ok', `Recompilação ${real ? 'terminou com erro' : 'concluída'}: ${ok} apps otimizados` +
-        (ausentes ? `, ${ausentes} ignorado(s) por terem sido removidos nesta execução` : '') + (falhas ? `, ${falhas} falha(s)` : '') + (real && r.err ? ' — ' + r.err : ''));
+      // Lista lida agora (após remoções): só apps realmente instalados entram na fila.
+      const lista = [...(await pacotes())].filter((p) => PKG_RE.test(p)).sort();
+      log('info', `${lista.length} apps instalados serão recompilados um a um.`);
+      let ok = 0; const falhas = [];
+      for (let i = 0; i < lista.length; i++) {
+        const p = lista[i];
+        const r = await adb(['shell', `cmd package compile -m speed-profile ${p}`], { timeout: 600000 });
+        const sucesso = /Success/.test(r.out);
+        if (sucesso) ok++; else falhas.push(p);
+        log(sucesso ? 'saida' : 'erro', `${i + 1}/${lista.length} ${p} ${sucesso ? 'ok' : 'falhou: ' + (r.out || r.err)}`);
+      }
+      log(falhas.length ? 'erro' : 'ok', `Recompilação concluída: ${ok} de ${lista.length} apps otimizados` + (falhas.length ? `, ${falhas.length} falha(s): ${falhas.join(', ')}` : '.'));
     } else if (alvo === 'cache') {
       const antes = await diagnostico().then((d) => d.armLivreGb).catch(() => null);
       log('cmd', 'pm trim-caches 999G');
