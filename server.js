@@ -199,7 +199,13 @@ async function aplicar(it) {
       log('info', 'Recompilando apps... isso demora. Não desconecte o cabo.');
       log('cmd', 'cmd package compile -m speed-profile -a');
       const r = await adb(['shell', 'cmd package compile -m speed-profile -a'], { stream: true, timeout: 3600000 });
-      log(r.code === 0 ? 'ok' : 'erro', r.code === 0 ? 'Recompilação concluída.' : 'Recompilação terminou com erro: ' + r.err);
+      const txt = r.out + '\n' + r.err;
+      const ok = (txt.match(/\] Success/g) || []).length;
+      const ausentes = (txt.match(/Unable to get package/g) || []).length;
+      const falhas = (txt.match(/\] Failure/g) || []).length;
+      const real = r.code !== 0 && !(ausentes && !falhas);
+      log(real ? 'erro' : 'ok', `Recompilação ${real ? 'terminou com erro' : 'concluída'}: ${ok} apps otimizados` +
+        (ausentes ? `, ${ausentes} ignorado(s) por terem sido removidos nesta execução` : '') + (falhas ? `, ${falhas} falha(s)` : '') + (real && r.err ? ' — ' + r.err : ''));
     } else if (alvo === 'cache') {
       const antes = await diagnostico().then((d) => d.armLivreGb).catch(() => null);
       log('cmd', 'pm trim-caches 999G');
