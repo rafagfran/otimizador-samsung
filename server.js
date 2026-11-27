@@ -288,6 +288,6 @@ http.createServer(async (req, res) => {
     res.writeHead(404); res.end();
   } catch (e) { log('erro', e.message); json(res, { erro: e.message }, 500); }
 }).listen(PORT, '127.0.0.1', () => {
-  console.log(`Otimiza A23 rodando em http://localhost:${PORT}`);
+  console.log(`Otimizador Samsung rodando em http://localhost:${PORT}`);
   spawn('cmd', ['/c', 'start', `http://localhost:${PORT}`], { windowsHide: true });
 });

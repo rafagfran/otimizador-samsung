@@ -1,6 +1,6 @@
-# 📱 Otimiza A23
+# 📱 Otimizador Samsung
 
-Painel local para **otimizar celulares Samsung Galaxy** (feito para o A23, mas funciona em outros Galaxy com One UI) **sem root e sem formatar**, usando o ADB oficial do Google.
+Painel local para **otimizar celulares Samsung Galaxy** (One UI) **sem root e sem formatar**, usando o ADB oficial do Google.
 
 Tudo roda no seu PC, você vê cada comando executado em tempo real e **tudo pode ser desfeito**.
 

@@ -1,5 +1,5 @@
 @echo off
 cd /d "%~dp0"
-title Otimiza A23
+title Otimizador Samsung
 node server.js
 pause
