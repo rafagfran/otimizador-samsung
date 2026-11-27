@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Otimiza A23</title>
+<style>
+  :root{--bg:#0f1115;--card:#181b22;--bd:#2a2f3a;--tx:#e6e8ec;--mu:#8b93a3;--ac:#4c8dff;--ok:#3ecf8e;--wa:#f5b942;--er:#ff6b6b}
+  *{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--tx)}
+  header{padding:16px 24px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:16px}
+  header h1{font-size:18px;margin:0}#status{margin-left:auto;padding:4px 10px;border-radius:99px;background:var(--card);border:1px solid var(--bd)}
+  main{display:grid;grid-template-columns:1fr 420px;gap:16px;padding:16px 24px;align-items:start}
+  section{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:16px;margin-bottom:16px}
+  h2{font-size:15px;margin:0 0 12px}h3{font-size:13px;margin:16px 0 8px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  .kpi{background:#0f1115;border:1px solid var(--bd);border-radius:8px;padding:10px}.kpi b{display:block;font-size:20px}.kpi small{color:var(--mu)}
+  .item{display:flex;gap:10px;padding:8px;border-radius:8px;align-items:flex-start}.item:hover{background:#1f232c}
+  .item input{margin-top:4px}.item .t{font-weight:600}.item .d{color:var(--mu);font-size:12px}
+  .tag{font-size:11px;padding:1px 7px;border-radius:99px;margin-left:6px;border:1px solid}
+  .seguro{color:var(--ok);border-color:var(--ok)}.opcional{color:var(--wa);border-color:var(--wa)}.feito{color:var(--mu);border-color:var(--mu)}
+  button{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+  button.sec{background:#2a2f3a}button:disabled{opacity:.4;cursor:not-allowed}
+  #log{position:sticky;top:16px;height:calc(100vh - 110px);display:flex;flex-direction:column}
+  #linhas{flex:1;overflow:auto;font:12px/1.5 Consolas,monospace;background:#0a0c10;border-radius:8px;padding:8px}
+  .l-ok{color:var(--ok)}.l-erro{color:var(--er)}.l-cmd{color:#8ab4ff}.l-saida{color:#666}.l-info{color:var(--tx)}
+  progress{width:100%;height:8px;margin:8px 0}.mu{color:var(--mu)}.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .passo{background:#0f1115;border-left:3px solid var(--wa);padding:10px 14px;border-radius:6px}
+  table{width:100%;border-collapse:collapse;font-size:13px}td{padding:4px 6px;border-bottom:1px solid var(--bd)}
+  .up{color:var(--ok)}.down{color:var(--er)}
+</style>
+</head>
+<body>
+<header><h1>📱 Otimiza A23</h1><span class="mu">otimização segura via ADB — tudo reversível</span><span id="status">verificando…</span></header>
+<main>
+  <div>
+    <section id="sec-conexao"><h2>1. Conexão</h2><div id="conexao"></div></section>
+    <section id="sec-diag" hidden><h2>2. Diagnóstico <button class="sec" onclick="carregarDiag()">Atualizar</button></h2><div id="diag"></div></section>
+    <section id="sec-otim" hidden><h2>3. Otimizações</h2>
+      <p class="mu">Marque o que quer aplicar. Um backup é feito automaticamente antes. Itens já aplicados aparecem como "feito".</p>
+      <div id="otim"></div>
+      <div class="bar">
+        <button onclick="marcar('seguro')" class="sec">Marcar recomendados</button>
+        <button onclick="marcar(null)" class="sec">Desmarcar tudo</button>
+        <button id="btnAplicar" onclick="aplicar()">Aplicar selecionados</button>
+      </div>
+    </section>
+    <section id="sec-hist" hidden><h2>5. Histórico (o que foi feito)</h2>
+      <div class="bar" style="margin:0 0 10px"><button class="sec" onclick="desfazer(null,true)">↩ Desfazer tudo</button>
+      <button class="sec" onclick="reiniciar()">🔄 Reiniciar celular</button></div>
+      <div id="hist"></div></section>
+  </div>
+  <section id="log"><h2>4. Execução ao vivo</h2><progress id="prog" value="0" max="1" hidden></progress><div id="linhas"></div></section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const api = async (p, body) => (await fetch(p, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {})).json();
+let ocupado = false, conectado = false;
+
+new EventSource('/eventos').onmessage = (m) => {
+  const e = JSON.parse(m.data);
+  if (e.tipo === 'log') {
+    const d = document.createElement('div'); d.className = 'l-' + e.nivel;
+    const ic = { ok: '✅', erro: '❌', cmd: '$', info: 'ℹ', saida: ' ' }[e.nivel] || '';
+    d.textContent = `${e.hora} ${ic} ${e.msg}`; $('#linhas').append(d); $('#linhas').scrollTop = 1e9;
+  } else if (e.tipo === 'inicio') { ocupado = true; $('#prog').hidden = false; $('#prog').max = e.total || 1; $('#prog').value = 0; trava(); }
+  else if (e.tipo === 'progresso') { $('#prog').value = e.feitos; }
+  else if (e.tipo === 'fim') { ocupado = false; trava(); recarregar(); }
+};
+function trava() { document.querySelectorAll('button').forEach((b) => (b.disabled = ocupado)); }
+
+async function verificar() {
+  const s = await api('/api/estado'); ocupado = s.ocupado; trava();
+  const st = $('#status'), c = $('#conexao');
+  const ant = conectado; conectado = s.estado === 'conectado';
+  st.textContent = { 'sem-adb': '⚪ ADB não instalado', desconectado: '🔴 Celular não conectado', unauthorized: '🟡 Aguardando autorização', conectado: '🟢 Conectado', varios: '🟡 Mais de um aparelho', offline: '🔴 Offline' }[s.estado] || s.estado;
+  if (s.estado === 'sem-adb') c.innerHTML = `<p>É preciso baixar o ADB (ferramenta oficial do Google, ~7 MB).</p><button onclick="instalar()">Baixar e instalar ADB</button>`;
+  else if (s.estado === 'desconectado' || s.estado === 'offline') c.innerHTML = `<div class="passo"><b>Ative a Depuração USB no celular:</b><ol>
+    <li>Configurações → Sobre o telefone → Informações de software</li>
+    <li>Toque <b>7 vezes</b> em "Número de compilação" (digite o PIN se pedir)</li>
+    <li>Volte em Configurações → <b>Opções do desenvolvedor</b> (no final da lista)</li>
+    <li>Ative <b>Depuração USB</b></li>
+    <li>Conecte o cabo USB no PC (se aparecer, escolha "Transferência de arquivos")</li></ol>
+    <span class="mu">Esta tela atualiza sozinha.</span></div>`;
+  else if (s.estado === 'unauthorized') c.innerHTML = `<div class="passo">📲 Olhe o celular: toque em <b>"Sempre permitir neste computador"</b> e depois em <b>Permitir</b>.</div>`;
+  else if (s.estado === 'varios') c.innerHTML = `<div class="passo">Há mais de um aparelho conectado. Deixe apenas o A23.</div>`;
+  else c.innerHTML = `<p class="up">✅ Celular conectado e autorizado.</p>`;
+  ['#sec-diag', '#sec-otim', '#sec-hist'].forEach((x) => ($(x).hidden = !conectado));
+  if (conectado && !ant) recarregar();
+}
+async function instalar() { ocupado = true; trava(); await api('/api/instalar-adb', {}); ocupado = false; trava(); verificar(); }
+function recarregar() { if (!conectado) return; carregarDiag(); carregarCatalogo(); carregarHist(); }
+
+const kpi = (t, v, s, a) => `<div class="kpi"><small>${t}</small><b>${v}</b><small>${s || ''}${a || ''}</small></div>`;
+const cmp = (a, b, maior) => (a == null ? '' : ` <span class="${(maior ? b > a : b < a) ? 'up' : b === a ? 'mu' : 'down'}">(antes ${a})</span>`);
+async function carregarDiag() {
+  $('#diag').innerHTML = '<p class="mu">Lendo o celular…</p>';
+  const { atual: d, antes: a } = await api('/api/diagnostico');
+  const A = a || {};
+  $('#diag').innerHTML = `<div class="kpis">
+    ${kpi('Aparelho', d.modelo, `Android ${d.android} · One UI ${d.oneui}`)}
+    ${kpi('RAM livre', d.ramLivreMb + ' MB', `de ${d.ramTotalMb} MB`, cmp(A.ramLivreMb, d.ramLivreMb, true))}
+    ${kpi('Armazenamento livre', d.armLivreGb + ' GB', `de ${d.armTotalGb} GB`, cmp(A.armLivreGb, d.armLivreGb, true))}
+    ${kpi('Swap / RAM Plus', d.swapUsadoMb + ' MB', `usado de ${d.swapTotalMb} MB`)}
+    ${kpi('Apps instalados', d.qtdApps, `${d.qtdTerceiros} seus`, cmp(A.qtdApps, d.qtdApps, false))}
+    ${kpi('Ligado há', d.horasLigado + ' h', d.horasLigado > 72 ? '⚠ reinicie mais vezes' : '')}
+    ${kpi('Bateria', d.bateria + '%')}</div>
+    ${d.armLivreGb / d.armTotalGb < 0.15 ? '<p class="down">⚠ Armazenamento quase cheio — isso causa muita lentidão. Apague fotos/vídeos/apps não usados.</p>' : ''}
+    <h3>Processos que mais usam RAM agora</h3><table>${d.topProcessos.map((p) => `<tr><td>${p.proc}</td><td style="text-align:right">${p.mb} MB</td></tr>`).join('')}</table>`;
+  window._pesados = d.appsPesados; renderBg();
+}
+
+let cat = null;
+async function carregarCatalogo() { cat = await api('/api/catalogo'); renderOtim(); }
+const linha = (id, nome, desc, tag, feito, extra = '') => `<label class="item"><input type="checkbox" data-id="${id}" data-nivel="${tag}" ${feito ? 'disabled' : ''}>
+  <div><span class="t">${nome}</span>${feito ? '<span class="tag feito">feito</span>' : `<span class="tag ${tag}">${tag}</span>`}<div class="d">${desc}${extra}</div></div></label>`;
+function renderOtim() {
+  const aj = (c) => cat.ajustes.filter((a) => a.cat === c).map((a) => linha('ajuste:' + a.id, a.nome, a.desc, 'seguro', a.aplicado, `<br>Ganho: ${a.ganho} · Risco: ${a.risco}${a.inexistente ? ' · <b>configuração não encontrada neste aparelho — faça manualmente</b>' : ''}`)).join('');
+  const ac = (c) => cat.acoes.filter((a) => a.cat === c).map((a) => linha('acao:' + a.id, a.nome, a.desc, 'seguro', false, `<br>Ganho: ${a.ganho} · Risco: ${a.risco}`)).join('');
+  const bl = (n) => cat.bloat.filter((b) => b.nivel === n && b.instalado).map((b) => linha('bloat:' + b.pkg, b.nome, `${b.desc} · <code>${b.pkg}</code>`, n, false)).join('') || '<p class="mu">Nenhum instalado.</p>';
+  $('#otim').innerHTML = `<h3>Desempenho</h3>${aj('desempenho')}${ac('desempenho')}
+    <h3>Remover bloatware — seguro</h3>${bl('seguro')}
+    <h3>Remover bloatware — opcional (só se não usa)</h3>${bl('opcional')}
+    <h3>Restringir segundo plano (apps seus que mais pesam)</h3><div id="bg"></div>
+    <h3>Serviços extras</h3>${aj('servicos')}
+    <h3>Manutenção</h3>${ac('manutencao')}`;
+  renderBg();
+}
+function renderBg() {
+  const el = $('#bg'); if (!el || !window._pesados) return;
+  el.innerHTML = `<p class="mu">⚠ Não restrinja apps de mensagem/banco (WhatsApp, Nubank…) — as notificações podem atrasar.</p>` +
+    (window._pesados.map((p) => linha('bg:' + p.pkg, p.pkg, `Usando ${p.mb} MB agora`, 'opcional', false)).join('') || '<p class="mu">Nenhum app pesado detectado.</p>');
+}
+function marcar(n) { document.querySelectorAll('#otim input:not(:disabled)').forEach((c) => (c.checked = n ? c.dataset.nivel === n : false)); }
+async function aplicar() {
+  const itens = [...document.querySelectorAll('#otim input:checked')].map((c) => ({ id: c.dataset.id }));
+  if (!itens.length) return;
+  itens.sort((a, b) => (a.id === 'acao:compile') - (b.id === 'acao:compile')); // recompilar por último
+  await api('/api/aplicar', { itens });
+}
+
+async function carregarHist() {
+  const h = await api('/api/historico');
+  $('#hist').innerHTML = h.length ? `<table>${h.map((e) => `<tr><td class="mu">${new Date(e.hora).toLocaleString('pt-BR')}</td><td>${e.desc}</td>
+    <td style="text-align:right">${e.semDesfazer ? '<span class="mu">—</span>' : e.desfeito ? '<span class="mu">desfeito</span>' : `<button class="sec" onclick="desfazer('${e.id}')">Desfazer</button>`}</td></tr>`).join('')}</table>` : '<p class="mu">Nada feito ainda.</p>';
+  trava();
+}
+async function desfazer(id, todos) { await api('/api/desfazer', { id, todos }); }
+async function reiniciar() { await api('/api/reiniciar', {}); }
+
+verificar(); setInterval(verificar, 3000);
+</script>
+</body>
+</html>
